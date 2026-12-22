@@ -46,7 +46,12 @@ impl ScanStats {
         *variants.entry(report.variant.code()).or_insert(0) += 1;
     }
 
-    pub fn print(&self, list_mode: bool) {
+    pub fn print(
+        &self,
+        list_mode: bool,
+        total_elapsed: std::time::Duration,
+        timings: &ProbeTimings,
+    ) {
         if self.total_disks == 0 {
             return;
         }
@@ -56,7 +61,10 @@ impl ScanStats {
 
         let list_part = if list_mode {
             let detected_only = self.total_disks - self.listed_disks;
-            format!(" ({} listed, {} detected only)", self.listed_disks, detected_only)
+            format!(
+                " ({} listed, {} detected only)",
+                self.listed_disks, detected_only
+            )
         } else {
             String::new()
         };
@@ -91,7 +99,11 @@ impl ScanStats {
         println!(
             "Found {} disk {}{} — {}",
             self.total_disks.to_string().bold(),
-            if self.total_disks == 1 { "image" } else { "images" },
+            if self.total_disks == 1 {
+                "image"
+            } else {
+                "images"
+            },
             list_part,
             archive_part,
         );
@@ -115,6 +127,19 @@ impl ScanStats {
                 var_str.dimmed()
             );
         }
+
+        let probe_total = timings.header_probes + timings.read_bytes + timings.deep_probes;
+        let walk_and_archives = total_elapsed.saturating_sub(probe_total);
+
+        println!(
+            "Time: {} total (walk & archives: {}, read {} candidates / {:.1} MB: {}, probes: {})",
+            fmt_dur(total_elapsed).bold(),
+            fmt_dur(walk_and_archives),
+            timings.candidates_read,
+            timings.bytes_read as f64 / 1_048_576.0,
+            fmt_dur(timings.read_bytes),
+            fmt_dur(timings.header_probes + timings.deep_probes),
+        );
     }
 }
 
@@ -142,4 +167,25 @@ fn archive_ext(name: &str) -> String {
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_else(|| "archive".to_string())
+}
+
+#[derive(Default)]
+pub struct ProbeTimings {
+    pub header_probes: std::time::Duration,
+    pub read_bytes: std::time::Duration,
+    pub deep_probes: std::time::Duration,
+    pub candidates_read: usize,
+    pub bytes_read: u64,
+}
+
+fn fmt_dur(d: std::time::Duration) -> String {
+    let secs = d.as_secs_f64();
+    if secs >= 60.0 {
+        let mins = (secs / 60.0).floor() as u64;
+        format!("{mins}m {:.1}s", secs - (mins as f64) * 60.0)
+    } else if secs >= 1.0 {
+        format!("{secs:.2}s")
+    } else {
+        format!("{:.1}ms", secs * 1000.0)
+    }
 }
