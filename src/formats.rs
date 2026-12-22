@@ -1,6 +1,6 @@
 use owo_colors::OwoColorize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Platform {
     AmstradCpc,
     Apple2,
@@ -25,9 +25,22 @@ impl Platform {
             Platform::ZxSpectrumPlus3 => "🌈",
         }
     }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Platform::AmstradCpc => "Amstrad CPC",
+            Platform::Apple2 => "Apple II",
+            Platform::Coco => "Tandy CoCo",
+            Platform::Dragon => "Dragon 32/64",
+            Platform::Oric => "Oric",
+            Platform::Ti99 => "TI-99/4A",
+            Platform::Trs80 => "TRS-80",
+            Platform::ZxSpectrumPlus3 => "ZX Spectrum +3",
+        }
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Variant {
     Apple2Cpm,
     CocoOs9,
@@ -49,6 +62,27 @@ pub enum Variant {
 }
 
 impl Variant {
+    pub fn code(self) -> &'static str {
+        match self {
+            Variant::Apple2Cpm => "CPM",
+            Variant::CocoOs9 => "OS9",
+            Variant::CocoRsDos => "RSD",
+            Variant::CpcExtended | Variant::Plus3Extended => "EDSK",
+            Variant::CpcStandard => "CPC",
+            Variant::DragonDos => "DDOS",
+            Variant::DragonFlex => "FLEX",
+            Variant::Dos3 => "DOS3",
+            Variant::OricMfm => "MFM",
+            Variant::OricOld => "ORIC",
+            Variant::Plus3Standard => "+3",
+            Variant::ProDos => "PRO",
+            Variant::Ti99Pc99 => "PC99",
+            Variant::Ti99V9t9 => "V9T9",
+            Variant::Trs80Jv1 => "JV1",
+            Variant::Trs80Jv3 => "JV3",
+        }
+    }
+
     pub fn badge(self) -> String {
         match self {
             Variant::Apple2Cpm => format!("[{}]", "CPM ".truecolor(255, 200, 60).bold()), // gold

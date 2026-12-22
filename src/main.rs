@@ -3,6 +3,7 @@ mod coco;
 mod cpc_speccy;
 mod formats;
 mod oric;
+mod summary;
 mod ti99;
 mod trs80;
 
@@ -224,11 +225,16 @@ fn main() -> io::Result<()> {
     };
 
     let mut prev_ancestors: Vec<TreeNode> = Vec::new();
+    let mut stats = summary::ScanStats::default();
 
     scan_path(&args.path, &opts, |mut entry| {
         if let Some(report) = inspect_entry(&mut entry, args.list)? {
             print_tree_report(&mut prev_ancestors, &entry, &report);
+            stats.record(&entry, &report, args.list);
         }
         Ok(Action::Continue)
-    })
+    })?;
+
+    stats.print(args.list);
+    Ok(())
 }
