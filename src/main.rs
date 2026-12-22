@@ -9,6 +9,7 @@ mod trs80;
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use apple2::{APPLE2_140K_SIZE, probe_apple2_140k};
 use clap::Parser;
@@ -16,6 +17,7 @@ use cpc_speccy::probe_cpc_or_plus3;
 use formats::{Candidate, Confidence, DiskReport};
 use nakla::{Action, Entry, ScanOptions, StepKind, scan_path};
 use owo_colors::OwoColorize;
+use summary::{ProbeTimings, ScanStats};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -123,19 +125,28 @@ fn print_tree_report(prev_ancestors: &mut Vec<TreeNode>, entry: &Entry<'_>, repo
     *prev_ancestors = ancestors.to_vec();
 }
 
-fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<DiskReport>> {
+fn inspect_entry(
+    entry: &mut Entry<'_>,
+    list_files: bool,
+    timings: &mut ProbeTimings,
+) -> io::Result<Option<DiskReport>> {
     // 1. Certain magic/header-based formats (fast path, no ambiguity)
+    let t_hdr = Instant::now();
     if let Some(report) = probe_cpc_or_plus3(entry.header, entry.reader, list_files)? {
+        timings.header_probes += t_hdr.elapsed();
         return Ok(Some(report));
     }
 
     if let Some(report) = coco::probe_coco_os9(entry.header) {
+        timings.header_probes += t_hdr.elapsed();
         return Ok(Some(report));
     }
 
     if let Some(report) = oric::probe_oric(entry.header) {
+        timings.header_probes += t_hdr.elapsed();
         return Ok(Some(report));
     }
+    timings.header_probes += t_hdr.elapsed();
 
     // 2. Check if any raw/headerless or full-header format could match by size
     let size = entry.size_hint;
@@ -151,9 +162,14 @@ fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<D
     }
 
     // Buffer once so each probe can read cleanly from offset 0
+    let t_read = Instant::now();
     let mut raw = Vec::new();
     std::io::Read::read_to_end(entry.reader, &mut raw)?;
+    timings.read_bytes += t_read.elapsed();
+    timings.candidates_read += 1;
+    timings.bytes_read += raw.len() as u64;
 
+    let t_deep = Instant::now();
     if maybe_jv3 {
         if let Some(report) = trs80::probe_jv3(
             entry.header,
@@ -161,6 +177,7 @@ fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<D
             raw.len() as u64,
             list_files,
         )? {
+            timings.deep_probes += t_deep.elapsed();
             return Ok(Some(report));
         }
     }
@@ -211,10 +228,12 @@ fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<D
         }
     }
 
-    Ok(candidates
+    let winner = candidates
         .into_iter()
         .max_by_key(|c| c.confidence)
-        .map(|c| c.report))
+        .map(|c| c.report);
+    timings.deep_probes += t_deep.elapsed();
+    Ok(winner)
 }
 
 fn main() -> io::Result<()> {
@@ -224,17 +243,19 @@ fn main() -> io::Result<()> {
         ..ScanOptions::default()
     };
 
+    let started = Instant::now();
     let mut prev_ancestors: Vec<TreeNode> = Vec::new();
-    let mut stats = summary::ScanStats::default();
+    let mut stats = ScanStats::default();
+    let mut timings = ProbeTimings::default();
 
     scan_path(&args.path, &opts, |mut entry| {
-        if let Some(report) = inspect_entry(&mut entry, args.list)? {
+        if let Some(report) = inspect_entry(&mut entry, args.list, &mut timings)? {
             print_tree_report(&mut prev_ancestors, &entry, &report);
             stats.record(&entry, &report, args.list);
         }
         Ok(Action::Continue)
     })?;
 
-    stats.print(args.list);
+    stats.print(args.list, started.elapsed(), &timings);
     Ok(())
 }
