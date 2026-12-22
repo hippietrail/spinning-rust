@@ -11,7 +11,10 @@ pub const SECTORS_PER_TRACK: usize = 16;
 pub const SECTOR_SIZE: usize = 256;
 pub const APPLE2_140K_SIZE: u64 = (TRACKS * SECTORS_PER_TRACK * SECTOR_SIZE) as u64;
 
-pub fn probe_apple2_140k(reader: &mut dyn Read, list_files: bool) -> io::Result<Option<DiskReport>> {
+pub fn probe_apple2_140k(
+    reader: &mut dyn Read,
+    list_files: bool,
+) -> io::Result<Option<DiskReport>> {
     let mut discard = [0u8; SECTOR_SIZE];
 
     // Skip Track 0 Sectors 0..=3

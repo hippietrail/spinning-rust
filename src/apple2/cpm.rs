@@ -4,9 +4,7 @@ use crate::apple2::SECTOR_SIZE;
 use crate::formats::CatalogEntry;
 
 /// Apple II CP/M 2.2 logical-to-physical sector skew table on 16-sector tracks.
-const SKEW: [usize; 16] = [
-    0, 6, 12, 3, 9, 15, 14, 5, 11, 2, 8, 7, 13, 4, 10, 1,
-];
+const SKEW: [usize; 16] = [0, 6, 12, 3, 9, 15, 14, 5, 11, 2, 8, 7, 13, 4, 10, 1];
 
 pub fn try_parse(track3: &[u8]) -> Option<Vec<CatalogEntry>> {
     let mut seen = BTreeSet::new();

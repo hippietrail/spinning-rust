@@ -1,8 +1,8 @@
-use std::io::{self, Read};
 use crate::formats::{DiskReport, Platform, Variant};
+use std::io::{self, Read};
 
 pub const JV1_TRACK_SIZE: u64 = 2560; // 10 sectors * 256 bytes
-const JV3_HEADER_SIZE: usize = 8704;  // 2901 * 3 + 1 write-protect byte
+const JV3_HEADER_SIZE: usize = 8704; // 2901 * 3 + 1 write-protect byte
 
 pub fn is_jv1_size(size: u64) -> bool {
     size > 0 && size % JV1_TRACK_SIZE == 0 && (35..=96).contains(&(size / JV1_TRACK_SIZE))
@@ -33,23 +33,14 @@ fn read_exact_or_eof(reader: &mut dyn Read, mut buf: &mut [u8]) -> io::Result<bo
 pub fn probe_jv3(
     header: &[u8],
     reader: &mut dyn Read,
+    size: u64,
     _list_files: bool,
 ) -> io::Result<Option<DiskReport>> {
-    // A valid JV3 image must have at least one formatted sector entry;
-    // starting with 0xFF 0xFF 0xFF means an empty/0xFF-filled disk (like CoCo/Dragon).
-    if header.len() >= 3 && header[0] == 0xFF && header[1] == 0xFF {
+    if size < JV3_HEADER_SIZE as u64 {
         return Ok(None);
     }
-
-    for chunk in header[..header.len().min(8703)].chunks_exact(3) {
-        let (track, sector, flags) = (chunk[0], chunk[1], chunk[2]);
-        if track == 0xFF && sector == 0xFF {
-            if (flags & 0xFC) != 0xFC {
-                return Ok(None);
-            }
-        } else if track > 96 || sector > 64 || ((flags & 0x80) != 0 && (flags & 0x60) > 0x20) {
-            return Ok(None);
-        }
+    if header.len() >= 3 && header[0] == 0xFF && header[1] == 0xFF {
+        return Ok(None);
     }
 
     let mut hdr = [0u8; JV3_HEADER_SIZE];
@@ -64,6 +55,9 @@ pub fn probe_jv3(
 
     let mut used = 0usize;
     let mut max_track = 0u8;
+    let mut expected_data_bytes = 0u64;
+    // Track seen (track, side, sector) to reject 0x00-filled headers
+    let mut seen = std::collections::HashSet::with_capacity(256);
 
     for chunk in hdr[..8703].chunks_exact(3) {
         let (track, sector, flags) = (chunk[0], chunk[1], chunk[2]);
@@ -80,13 +74,29 @@ pub fn probe_jv3(
             if is_dden && dam > 0x20 {
                 return Ok(None);
             }
+            let side = (flags >> 4) & 0x01;
+            if !seen.insert((track, side, sector)) {
+                return Ok(None);
+            }
+            let sec_len: u64 = match flags & 0x03 {
+                0 => 256,
+                1 => 128,
+                2 => 1024,
+                3 => 512,
+                _ => unreachable!(),
+            };
+            expected_data_bytes += sec_len;
             used += 1;
             max_track = max_track.max(track);
         }
     }
 
-    // Require at least one actual formatted sector (avoids matching 0xFF-padded raw images)
     if used == 0 {
+        return Ok(None);
+    }
+
+    // Standard single-header JV3 must match exact byte size
+    if used < 2901 && size != (JV3_HEADER_SIZE as u64) + expected_data_bytes {
         return Ok(None);
     }
 
@@ -104,7 +114,9 @@ pub fn probe_jv3(
 fn check_trsdos_gat(gat: &[u8; 256]) -> Option<(String, String)> {
     let has_date_slashes = gat[0x6A] == b'/' && gat[0x6D] == b'/';
     let name_bytes = &gat[0x60..0x68];
-    let has_ascii_name = name_bytes.iter().all(|&b| b.is_ascii_graphic() || b == b' ');
+    let has_ascii_name = name_bytes
+        .iter()
+        .all(|&b| b.is_ascii_graphic() || b == b' ');
 
     if has_date_slashes && has_ascii_name {
         let disk_name = String::from_utf8_lossy(name_bytes).trim().to_string();
@@ -152,7 +164,8 @@ pub fn probe_jv1(
 
     // Check NEWDOS/80 PDRIVE signature at Track 0, Sector 2 (0x200)
     let pdrive = &track0[0x200..0x220];
-    let is_newdos_pdrive = (pdrive[0] & 0x10) != 0 && pdrive[4] == 0x0A && pdrive[1] == tracks as u8;
+    let is_newdos_pdrive =
+        (pdrive[0] & 0x10) != 0 && pdrive[4] == 0x0A && pdrive[1] == tracks as u8;
 
     let mut dir_candidates = vec![17u64];
     for &cand in &[pdrive[8] as u64, pdrive[9] as u64, 35, 40] {

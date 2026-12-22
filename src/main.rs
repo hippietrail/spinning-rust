@@ -9,15 +9,18 @@ mod trs80;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use apple2::{probe_apple2_140k, APPLE2_140K_SIZE};
+use apple2::{APPLE2_140K_SIZE, probe_apple2_140k};
 use clap::Parser;
 use cpc_speccy::probe_cpc_or_plus3;
 use formats::{Candidate, Confidence, DiskReport};
-use nakla::{scan_path, Action, Entry, ScanOptions, StepKind};
+use nakla::{Action, Entry, ScanOptions, StepKind, scan_path};
 use owo_colors::OwoColorize;
 
 #[derive(Parser, Debug)]
-#[command(name = "sr", about = "Spinning Rust — retro floppy disk image hunter & cataloger")]
+#[command(
+    name = "sr",
+    about = "Spinning Rust — retro floppy disk image hunter & cataloger"
+)]
 struct Args {
     /// Directory or archive path to scan
     #[arg(default_value = ".")]
@@ -133,25 +136,33 @@ fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<D
         return Ok(Some(report));
     }
 
-    if let Some(report) = trs80::probe_jv3(entry.header, entry.reader, list_files)? {
-        return Ok(Some(report));
-    }
-
-    // 2. Check if any raw/headerless format could match by size (or PC99 stream)
+    // 2. Check if any raw/headerless or full-header format could match by size
     let size = entry.size_hint;
+    let maybe_jv3 = size.is_some_and(|s| (8_704..=2_000_000).contains(&s));
     let maybe_apple2 = size == Some(APPLE2_140K_SIZE);
     let maybe_jv1 = size.is_some_and(trs80::is_jv1_size);
     let maybe_coco = size.is_some_and(coco::is_coco_or_dragon_size);
     // TI-99 supports V9T9 (92,160 / 184,320 / 368,640) and PC99 (~130 KB - 550 KB)
     let maybe_ti99 = size.is_some_and(|s| (90_000..=600_000).contains(&s));
 
-    if !(maybe_apple2 || maybe_jv1 || maybe_coco || maybe_ti99) {
+    if !(maybe_jv3 || maybe_apple2 || maybe_jv1 || maybe_coco || maybe_ti99) {
         return Ok(None);
     }
 
-    // Buffer once (max ~750 KB) so each raw probe can read cleanly from offset 0
+    // Buffer once so each probe can read cleanly from offset 0
     let mut raw = Vec::new();
     std::io::Read::read_to_end(entry.reader, &mut raw)?;
+
+    if maybe_jv3 {
+        if let Some(report) = trs80::probe_jv3(
+            entry.header,
+            &mut io::Cursor::new(&raw),
+            raw.len() as u64,
+            list_files,
+        )? {
+            return Ok(Some(report));
+        }
+    }
 
     let mut candidates: Vec<Candidate> = Vec::new();
 
@@ -174,11 +185,12 @@ fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<D
     }
 
     if maybe_jv1 {
-        if let Some(report) =
-            trs80::probe_jv1(entry.header, &mut io::Cursor::new(&raw), raw.len() as u64, list_files)?
-        {
-            // "SSSD, N tracks" is the boot-opcode fallback (Plausible);
-            // named TRSDOS/LDOS/NEWDOS disks have filesystem signatures (Strong).
+        if let Some(report) = trs80::probe_jv1(
+            entry.header,
+            &mut io::Cursor::new(&raw),
+            raw.len() as u64,
+            list_files,
+        )? {
             let confidence = if report.summary.starts_with("SSSD,") {
                 Confidence::Plausible
             } else {
@@ -189,7 +201,8 @@ fn inspect_entry(entry: &mut Entry<'_>, list_files: bool) -> io::Result<Option<D
     }
 
     if maybe_coco {
-        if let Some(report) = coco::probe_coco_rsdos(&mut io::Cursor::new(&raw), raw.len() as u64)? {
+        if let Some(report) = coco::probe_coco_rsdos(&mut io::Cursor::new(&raw), raw.len() as u64)?
+        {
             candidates.push(Candidate {
                 confidence: Confidence::Strong,
                 report,

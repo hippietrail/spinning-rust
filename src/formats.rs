@@ -51,23 +51,23 @@ pub enum Variant {
 impl Variant {
     pub fn badge(self) -> String {
         match self {
-            Variant::Apple2Cpm => format!("[{}]", "CPM ".truecolor(255, 200, 60).bold()),      // gold
-            Variant::CocoOs9 => format!("[{}]", "OS9 ".truecolor(80, 230, 140).bold()),        // emerald
-            Variant::CocoRsDos => format!("[{}]", "RSD ".truecolor(70, 190, 255).bold()),      // sky blue
-            Variant::CpcExtended => format!("[{}]", "EDSK".truecolor(110, 140, 255).bold()),   // periwinkle
-            Variant::CpcStandard => format!("[{}]", "CPC ".truecolor(60, 210, 190).bold()),    // teal
-            Variant::DragonDos => format!("[{}]", "DDOS".truecolor(255, 95, 95).bold()),       // red
-            Variant::DragonFlex => format!("[{}]", "FLEX".truecolor(255, 145, 70).bold()),     // orange
-            Variant::Dos3 => format!("[{}]", "DOS3".truecolor(120, 235, 90).bold()),           // lime green
-            Variant::OricMfm => format!("[{}]", "MFM ".truecolor(245, 175, 50).bold()),        // amber
-            Variant::OricOld => format!("[{}]", "ORIC".truecolor(255, 110, 180).bold()),       // pink
+            Variant::Apple2Cpm => format!("[{}]", "CPM ".truecolor(255, 200, 60).bold()), // gold
+            Variant::CocoOs9 => format!("[{}]", "OS9 ".truecolor(80, 230, 140).bold()),   // emerald
+            Variant::CocoRsDos => format!("[{}]", "RSD ".truecolor(70, 190, 255).bold()), // sky blue
+            Variant::CpcExtended => format!("[{}]", "EDSK".truecolor(110, 140, 255).bold()), // periwinkle
+            Variant::CpcStandard => format!("[{}]", "CPC ".truecolor(60, 210, 190).bold()),  // teal
+            Variant::DragonDos => format!("[{}]", "DDOS".truecolor(255, 95, 95).bold()),     // red
+            Variant::DragonFlex => format!("[{}]", "FLEX".truecolor(255, 145, 70).bold()), // orange
+            Variant::Dos3 => format!("[{}]", "DOS3".truecolor(120, 235, 90).bold()), // lime green
+            Variant::OricMfm => format!("[{}]", "MFM ".truecolor(245, 175, 50).bold()), // amber
+            Variant::OricOld => format!("[{}]", "ORIC".truecolor(255, 110, 180).bold()), // pink
             Variant::Plus3Extended => format!("[{}]", "EDSK".truecolor(200, 115, 255).bold()), // violet
-            Variant::Plus3Standard => format!("[{}]", "+3  ".truecolor(255, 95, 215).bold()),  // magenta
-            Variant::ProDos => format!("[{}]", "PRO ".truecolor(50, 225, 250).bold()),         // cyan
-            Variant::Ti99Pc99 => format!("[{}]", "PC99".truecolor(235, 165, 75).bold()),       // bronze
-            Variant::Ti99V9t9 => format!("[{}]", "V9T9".truecolor(240, 80, 120).bold()),       // crimson
-            Variant::Trs80Jv1 => format!("[{}]", "JV1 ".truecolor(140, 240, 180).bold()),      // mint
-            Variant::Trs80Jv3 => format!("[{}]", "JV3 ".truecolor(185, 150, 255).bold()),      // lavender
+            Variant::Plus3Standard => format!("[{}]", "+3  ".truecolor(255, 95, 215).bold()), // magenta
+            Variant::ProDos => format!("[{}]", "PRO ".truecolor(50, 225, 250).bold()), // cyan
+            Variant::Ti99Pc99 => format!("[{}]", "PC99".truecolor(235, 165, 75).bold()), // bronze
+            Variant::Ti99V9t9 => format!("[{}]", "V9T9".truecolor(240, 80, 120).bold()), // crimson
+            Variant::Trs80Jv1 => format!("[{}]", "JV1 ".truecolor(140, 240, 180).bold()), // mint
+            Variant::Trs80Jv3 => format!("[{}]", "JV3 ".truecolor(185, 150, 255).bold()), // lavender
         }
     }
 }

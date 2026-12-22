@@ -19,7 +19,7 @@ pub fn probe_cpc_or_plus3(
     }
 
     let creator = String::from_utf8_lossy(&header[0x22..0x30])
-        .trim_end_matches(['\0', ' '])
+        .trim_end_matches(|c: char| c == '\0' || c.is_ascii_control() || c == ' ')
         .to_string();
     let tracks = header[0x30];
     let sides = header[0x31];
@@ -117,8 +117,13 @@ fn parse_cpm_track(track_buf: &[u8]) -> Vec<CatalogEntry> {
         let sec_id = track_buf[info_off + 2];
         let size_code = track_buf[info_off + 3];
         let sec_len = if info_off + 7 < 0x100 {
-            let explicit = u16::from_le_bytes([track_buf[info_off + 6], track_buf[info_off + 7]]) as usize;
-            if explicit > 0 { explicit } else { 128usize << size_code.min(6) }
+            let explicit =
+                u16::from_le_bytes([track_buf[info_off + 6], track_buf[info_off + 7]]) as usize;
+            if explicit > 0 {
+                explicit
+            } else {
+                128usize << size_code.min(6)
+            }
         } else {
             128usize << size_code.min(6)
         };

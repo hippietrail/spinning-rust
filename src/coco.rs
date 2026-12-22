@@ -80,7 +80,11 @@ pub fn probe_coco_rsdos(reader: &mut dyn Read, size: u64) -> io::Result<Option<D
     }
 
     // Fallback for FLEX boot disks where SIR date/fields are zeroed
-    if track0_head[0] == 0x20 && track0_head[..256].windows(15).any(|w| w == b"DISK NOT LINKED") {
+    if track0_head[0] == 0x20
+        && track0_head[..256]
+            .windows(15)
+            .any(|w| w == b"DISK NOT LINKED")
+    {
         let (tracks, spt) = if size % 2560 == 0 {
             (size / 2560, 10)
         } else {
@@ -100,14 +104,16 @@ pub fn probe_coco_rsdos(reader: &mut dyn Read, size: u64) -> io::Result<Option<D
         reader.read_exact(&mut discard)?;
     }
 
-    // Buffer Track 17 Sector 1 (reserved) and Sector 2 (potential CoCo RS-DOS GAT)
+    // Buffer Track 17 Sector 1 (reserved), Sector 2 (GAT), and Sector 3 (Directory start)
     let mut sec1 = [0u8; SECTOR_SIZE];
     let mut gat = [0u8; SECTOR_SIZE];
+    let mut dir_sec1 = [0u8; SECTOR_SIZE];
     reader.read_exact(&mut sec1)?;
     reader.read_exact(&mut gat)?;
+    reader.read_exact(&mut dir_sec1)?;
 
-    // Skip remaining 16 sectors of Track 17 + Tracks 18..=19 (52 sectors) to reach Track 20
-    for _ in 0..(16 + 2 * SECTORS_PER_TRACK) {
+    // Skip remaining 15 sectors of Track 17 + Tracks 18..=19 (51 sectors) to reach Track 20
+    for _ in 0..(15 + 2 * SECTORS_PER_TRACK) {
         reader.read_exact(&mut discard)?;
     }
 
@@ -132,26 +138,53 @@ pub fn probe_coco_rsdos(reader: &mut dyn Read, size: u64) -> io::Result<Option<D
         }));
     }
 
-    // 2. Otherwise check CoCo RS-DOS using the buffered Track 17 Sector 2 GAT
+    // 2. Otherwise check CoCo RS-DOS using the buffered Track 17 Sector 2 GAT & Sector 3 Directory
     if let Some(tracks) = match size {
         COCO_35T_SIZE => Some(35u8),
         COCO_40T_SIZE => Some(40u8),
         _ => None,
     } {
         let num_granules = ((tracks as usize) - 1) * 2;
-        let valid_granules = gat[..num_granules].iter().all(|&g| {
-            (g as usize) < num_granules || (0xc0..=0xd2).contains(&g) || g == 0xff
-        });
+        let valid_granules = gat[..num_granules]
+            .iter()
+            .all(|&g| (g as usize) < num_granules || (0xc0..=0xd2).contains(&g) || g == 0xff);
         let valid_padding = gat[num_granules..].iter().all(|&b| b == 0xff || b == 0x00);
 
         if valid_granules && valid_padding {
             let free_granules = gat[..num_granules].iter().filter(|&&g| g == 0xff).count();
-            return Ok(Some(DiskReport {
-                platform: Platform::Coco,
-                variant: Variant::CocoRsDos,
-                summary: format!("{tracks}T/1S/18sec, {free_granules}/{num_granules} granules free"),
-                entries: Vec::new(),
-            }));
+            let mut active_files = 0usize;
+            let mut dir_valid = true;
+
+            for entry in dir_sec1.chunks_exact(32) {
+                match entry[0] {
+                    0x00 | 0xff => {} // deleted or unused slot
+                    _ => {
+                        let name_ok = entry[0..11].iter().all(|&b| (0x20..=0x7e).contains(&b));
+                        let type_ok = entry[11] <= 0x03;
+                        let ascii_ok = entry[12] == 0x00 || entry[12] == 0xff;
+                        let gran_ok = (entry[13] as usize) < num_granules;
+                        if name_ok && type_ok && ascii_ok && gran_ok {
+                            active_files += 1;
+                        } else {
+                            dir_valid = false;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Require valid directory entries AND either free granules (0xFF) or at least one file
+            // (prevents all-zero sectors on non-CoCo disks from matching as "0/78 granules free")
+            if dir_valid && (free_granules > 0 || active_files > 0) {
+                return Ok(Some(DiskReport {
+                    platform: Platform::Coco,
+                    variant: Variant::CocoRsDos,
+                    summary: format!(
+                        "{tracks}T/1S/18sec, {free_granules}/{num_granules} granules free"
+                    ),
+                    entries: Vec::new(),
+                }));
+            }
         }
     }
 
@@ -163,7 +196,10 @@ fn try_parse_flex_sir(sir: &[u8]) -> Option<DiskReport> {
         return None;
     }
     let raw_name = &sir[0x10..0x1b];
-    if !raw_name.iter().all(|&b| b == 0 || (0x20..=0x7e).contains(&b)) {
+    if !raw_name
+        .iter()
+        .all(|&b| b == 0 || (0x20..=0x7e).contains(&b))
+    {
         return None;
     }
     let vol_name = String::from_utf8_lossy(raw_name)
